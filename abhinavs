@@ -5,7 +5,7 @@ One model writes in a clone of your project. Then the work has to get through th
 control: the tests were not weakened, your own checks pass, and a second model finds no defect.
 Only then are you offered the change. Standard library only; the models run through their official CLIs.
 """
-import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, threading, time
+import hashlib, json, os, re, shutil, signal, subprocess, sys, tempfile, textwrap, threading, time
 from pathlib import Path
 
 VERSION = "0.1.0"
@@ -61,6 +61,19 @@ def short(text, width):
 
 def indent(text):
     return "\n".join("  " + x for x in clean(text).rstrip().splitlines())
+
+
+def prose(text):
+    """A model's Markdown answer, with its bold and code shown as such."""
+    width, lines, code = min(shutil.get_terminal_size().columns - 2, 100), [], False
+    for line in indent(text.strip()).splitlines():
+        code ^= line.strip().startswith("```")
+        hang = re.match(r"\s*([-*] |\d+\. )?", line)[0]
+        line = re.sub(r"`[^`]+`", lambda m: m[0].replace(" ", "\xa0"), line)  # keep a snippet on one line
+        lines += [line] if code or not line.strip() else textwrap.wrap(
+            line, max(width, 30), subsequent_indent=" " * len(hang), break_long_words=False, break_on_hyphens=False)
+    text = re.sub(r"\*\*([^*]+)\*\*", lambda m: paint(m[1], BOLD), "\n".join(lines).replace("\xa0", " "))
+    return re.sub(r"`([^`\n]+)`", lambda m: paint(m[1], ACCENT), text)
 
 
 class Stage:
@@ -458,7 +471,7 @@ def work(root, request, who, history=(), land=None):
                 fresh = box.diff("--binary")
                 stage.settle(True if fresh else None, box.diff("--shortstat").decode().strip() or "no changes")
             if not fresh:
-                print("\n" + indent(answer.strip()) + "\n")
+                print("\n" + prose(answer) + "\n")
                 return {**receipt, "answer": answer}
             if fresh == patch:
                 print("  " + paint(f"{writer} stood by its change, so repeating would not help.", DIM))
@@ -498,7 +511,7 @@ def work(root, request, who, history=(), land=None):
                                         + f"\nThe diff{' (cut short; read the files for the rest)' if cut else ''}:\n{diff[:DIFF_LIMIT]}\n",
                                         box.folder, lambda t: setattr(stage, "note", t))
                     receipt["review"] = verdict(review)
-                    stage.settle(verdict(review), "no defects found" + (" (long diff, partly read)" if cut else "") if verdict(review) else review)
+                    stage.settle(verdict(review), "no defects found" + (" (long diff, partly read)" if cut else "") if verdict(review) else review.replace("**", ""))
                 if not verdict(review):
                     findings.append(f"The reviewer turned it back:\n{review[-6000:]}")
             if not findings:
@@ -512,7 +525,7 @@ def work(root, request, who, history=(), land=None):
         kept.write_bytes(patch)
         save(receipt)
 
-        print("\n" + indent(answer.strip()) + "\n\n" + indent(box.diff("--stat").decode(errors="replace")) + "\n")
+        print("\n" + prose(answer) + "\n\n" + indent(box.diff("--stat").decode(errors="replace")) + "\n")
         if receipt["proven"]:
             print(f"  {paint(' PROVEN ', '7', GOOD)} " + paint(f"{reviewer} reviewed {writer}" if reviewer != writer else
                   f"reviewed by a second {writer} session, not a different model", DIM))
@@ -521,7 +534,7 @@ def work(root, request, who, history=(), land=None):
                                           ("checks fail", receipt["checks"] and not green), ("reviewer objects", receipt["review"] is False)) if bad]
             print(f"  {paint(' NOT PROVEN ', '7', BAD)} {', '.join(why)}")
             for finding in findings:
-                print(indent(finding.strip()[-1500:]))
+                print(prose(finding.strip()[-1500:]))
         if not offer(receipt, patch, land):
             print("  " + paint(f"Not landed. The patch is kept at {kept}", DIM) + "\n")
             return receipt

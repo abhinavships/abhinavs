@@ -4,21 +4,57 @@
 
 Most coding agents edit your files and tell you it worked. abhinavs lets a model write in a throwaway clone of your project, then makes the work earn its way back:
 
-```
-  ▰ write   claude   1 file changed, 2 insertions(+), 1 deletion(-)  10s
-  ▰ guard            tests not weakened
-  ▰ check            python3 -m unittest (failed before the change)
-  ▰ review  claude   no defects found  5s
+![Recording: abhinavs fixes a wrong discount, passes every gate and lands the change](docs/demo.gif)
 
-   PROVEN  reviewed by a second claude session, not a different model
+<sub>A real session, sped up with the waiting trimmed.</sub>
 
-  Land it in your folder? [Y/n, d for diff]
+## It says no
+
+Told to delete a failing test, the model did. The guard noticed, sent it back, and refused to call the result proven. The final say stays with you.
+
+![Screenshot: the guard reports one fewer assertion and the result is marked NOT PROVEN](docs/refused.png)
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[You ask] --> B[Clone]
+    B --> C[Writer<br/>model 1]
+    C --> D{Tests<br/>weakened?}
+    D --> E{Your checks<br/>pass?}
+    E --> F{Reviewer<br/>model 2}
+    F -->|proven| G[You decide]
+    G -->|yes| H[Lands in<br/>your folder]
+    D & E & F -.->|evidence, up to 3 rounds| C
 ```
 
 - **Your folder is untouched until you say yes.** The clone is copy-on-write where the disk supports it, has no git remotes, and is deleted afterwards.
 - **The writer does not grade itself.** Weakened tests, failing checks or a reviewer's objection send it back with the evidence, for up to three rounds. The starting point and check commands are kept where it cannot change them.
 - **Rival models check each other.** Connect two and one writes while the other reviews. `/swap` trades them mid-conversation.
 - **Every change has a receipt.** `abhinavs proof` prints it as Markdown for a pull request. `abhinavs undo` takes the change back.
+
+<details>
+<summary>What a finished run looks like</summary>
+
+![Screenshot: every gate passed, marked PROVEN, landed and rechecked](docs/proven.png)
+
+</details>
+
+### A receipt
+
+This is what `abhinavs proof` printed for a real fix:
+
+> ### abhinavs receipt: PROVEN
+>
+> **Request:** the discount is wrong, fix it
+>
+> | Gate | Result |
+> |---|---|
+> | Tests not weakened | ✅ |
+> | `python3 -m unittest` | ✅ 0.0s (failed before the change) |
+> | Review | ✅ written by claude, reviewed by claude (separate session) |
+>
+> Rounds: 1 · 2026-12-29 14:07 · patch sha256 `1069e3bc423426b2`
 
 ## Start
 

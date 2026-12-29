@@ -167,6 +167,13 @@ class Parts(unittest.TestCase):
     def test_model_text_cannot_drive_the_terminal(self):
         self.assertEqual(ab.clean("a\x1b[2J\x1b]0;evil\x07b\rc\n"), "abc\n")
 
+    def test_prose(self):
+        self.assertEqual(ab.prose("**a** `b`\n* c\x1b[2J"), "  a b\n  * c")
+        self.assertTrue(all(len(x) <= 100 for x in ab.prose("- " + "word " * 60).splitlines()))
+        self.assertEqual(ab.prose("```\n" + "x " * 80 + "\n```").count("\n"), 2)  # code is left alone
+        for pad in range(60, 100):
+            self.assertIn("f(1, 2, 3)", ab.prose("x" * pad + " `f(1, 2, 3)` **b c**"))
+
     def test_streams(self):
         self.assertEqual(ab.read_event("claude", {"type": "result", "result": "hi"}), (None, "hi", None))
         self.assertEqual(ab.read_event("claude", {"type": "result", "result": "limit", "is_error": True})[2], "limit")
